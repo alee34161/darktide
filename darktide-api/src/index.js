@@ -118,6 +118,13 @@ function cleanInt(v) {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
+// Mission duration in minutes to one decimal, or null when missing or invalid.
+function cleanDuration(v) {
+  if (v === null || v === undefined || v === "" || typeof v === "boolean") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : null;
+}
+
 // "YYYY-MM-DDTHH:MM:SS" from the export's "MM/DD/YYYY" and "HH:MM:SS".
 function runKey(date, time) {
   const d = String(date || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
@@ -154,23 +161,24 @@ function parseRun(raw) {
   const havoc = raw.havoc && raw.havoc.rank !== undefined && raw.havoc.rank !== null
     ? { rank: cleanInt(raw.havoc.rank), mutators: (Array.isArray(raw.havoc.mutators) ? raw.havoc.mutators : []).map(cleanText).filter(Boolean) }
     : null;
-  return { run: { key, outcome: cleanText(raw.outcome), havoc, players } };
+  return { run: { key, outcome: cleanText(raw.outcome), duration: cleanDuration(raw.duration_minutes), havoc, players } };
 }
 
 // Insert or update one run and its players.
 async function saveRun(db, run, now) {
   const saved = await db.prepare(
-    `INSERT INTO runs (run_key, outcome, havoc_rank, havoc_mutators, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5)
+    `INSERT INTO runs (run_key, outcome, havoc_rank, havoc_mutators, duration_minutes, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
      ON CONFLICT(run_key) DO UPDATE SET
-       outcome        = COALESCE(excluded.outcome, runs.outcome),
-       havoc_rank     = COALESCE(excluded.havoc_rank, runs.havoc_rank),
-       havoc_mutators = COALESCE(excluded.havoc_mutators, runs.havoc_mutators),
-       updated_at     = excluded.updated_at
+       outcome          = COALESCE(excluded.outcome, runs.outcome),
+       havoc_rank       = COALESCE(excluded.havoc_rank, runs.havoc_rank),
+       havoc_mutators   = COALESCE(excluded.havoc_mutators, runs.havoc_mutators),
+       duration_minutes = COALESCE(excluded.duration_minutes, runs.duration_minutes),
+       updated_at       = excluded.updated_at
      RETURNING id`
   ).bind(
     run.key, run.outcome, run.havoc ? run.havoc.rank : null,
-    run.havoc ? JSON.stringify(run.havoc.mutators) : null, now
+    run.havoc ? JSON.stringify(run.havoc.mutators) : null, run.duration, now
   ).first();
 
   const cols = ["run_id", "player", "in_game_name", "is_known", "sort_order", ...LOADOUT_FIELDS, ...STAT_FIELDS];
@@ -184,7 +192,7 @@ async function saveRun(db, run, now) {
 // All runs, newest first, in the shape the webapp renders.
 async function listRuns(db) {
   const { results } = await db.prepare(
-    `SELECT r.run_key, r.outcome, r.havoc_rank, r.havoc_mutators, p.*
+    `SELECT r.run_key, r.outcome, r.havoc_rank, r.havoc_mutators, r.duration_minutes, p.*
      FROM runs r JOIN run_players p ON p.run_id = r.id
      ORDER BY r.run_key DESC, p.sort_order ASC, p.player ASC`
   ).all();
@@ -197,6 +205,7 @@ async function listRuns(db) {
       run = {
         key: row.run_key,
         outcome: row.outcome,
+        duration_minutes: row.duration_minutes ?? null,
         havoc: row.havoc_rank === null ? null
           : { rank: row.havoc_rank, mutators: row.havoc_mutators ? JSON.parse(row.havoc_mutators) : [] },
         players: [],

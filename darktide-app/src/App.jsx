@@ -51,11 +51,15 @@ const displayDate = (key) => {
   return m ? `${m[2]}/${m[3]}/${m[1].slice(2)} ${m[4]}` : key;
 };
 
+// "32.3 min" from a mission duration in minutes, or N/A for runs without one.
+const displayDuration = (minutes) => (typeof minutes === "number" ? `${minutes.toFixed(1)} min` : "N/A");
+
 // The API's runs in the shape the views use: players keyed by name.
 const toRuns = (apiRuns) => apiRuns.map(r => ({
   key: r.key,
   date: displayDate(r.key),
   outcome: r.outcome,
+  duration: typeof r.duration_minutes === "number" ? r.duration_minutes : null,
   havoc: r.havoc,
   players: Object.fromEntries(r.players.map(p => [p.player, { loadout: p.loadout, stats: p.stats }])),
 }));
@@ -197,6 +201,17 @@ function App() {
   return records;
 }, [runs]);
 
+  // Longest and shortest won missions with a recorded duration.
+  const missionRecords = useMemo(() => {
+    let longest = null, shortest = null;
+    runs.forEach(run => {
+      if (run.outcome !== "win" || run.duration === null) return;
+      if (!longest || run.duration > longest.duration) longest = run;
+      if (!shortest || run.duration < shortest.duration) shortest = run;
+    });
+    return [["Longest Mission", longest], ["Shortest Mission", shortest]].filter(([, run]) => run);
+  }, [runs]);
+
 
   // Run-level options built from the data, so new classes and mutators appear automatically.
   const runMeta = useMemo(() => runs.map(run => ({
@@ -240,6 +255,13 @@ function App() {
 
     if (sortOrder === "rank") {
       result.sort((a, b) => (b.rank ?? -1) - (a.rank ?? -1));
+    } else if (sortOrder === "longest" || sortOrder === "shortest") {
+      // Runs without a duration stay at the end, newest first among themselves.
+      const sign = sortOrder === "longest" ? -1 : 1;
+      result.sort((a, b) => {
+        if (a.duration === null || b.duration === null) return (a.duration === null) - (b.duration === null);
+        return sign * (a.duration - b.duration);
+      });
     }
     return result;
   }, [runs, runMeta, selectedPlayer, loadoutSearch, havocMode, minRank, classFilter, mutatorFilter, sortOrder]);
@@ -302,6 +324,16 @@ function App() {
                 ]} />
              </div>
            ))}
+            {missionRecords.map(([label, run]) => (
+              <div key={label} className="report">
+                <div className="player-name">{label}</div>
+                <CellRow items={Object.keys(run.players).map(name => ({ label: name }))} useColors={false} />
+                <CellRow useColors={false} items={[
+                  { label: displayDuration(run.duration), style: { backgroundColor: "#0ec44b" } },
+                  { label: `${run.date}`, style: { backgroundColor: "#2b119e" } }
+                ]} />
+              </div>
+            ))}
           </div>
         )}
 
@@ -382,6 +414,8 @@ function App() {
                   <select value={sortOrder} onChange={e => setSortOrder(e.target.value)} style={S.control}>
                     <option value="newest">Newest first</option>
                     <option value="rank">Highest Havoc rank</option>
+                    <option value="longest">Longest first</option>
+                    <option value="shortest">Shortest first</option>
                   </select>
                 </label>
               </div>
@@ -469,6 +503,9 @@ const RunTable = memo(function RunTable({ run, isCollapsed, onToggle }) {
             style={{ minHeight: 36, padding: "0 6px", border: 0, background: "transparent", color: "#4ade80", fontSize: 17, fontWeight: 700, cursor: "pointer" }}>
             {isCollapsed ? "▶" : "▼"} {run.date}
           </button>
+          <span style={{ fontSize: 13, fontWeight: 600, color: "#d8d8d8", fontVariantNumeric: "tabular-nums" }}>
+            {displayDuration(run.duration)}
+          </span>
           {run.rank !== null && (
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, fontSize: 13 }}>
               <span style={{ padding: "4px 10px", borderRadius: 999, background: "#8f1d1d", color: "#ffffff", fontWeight: 700 }}>
