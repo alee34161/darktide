@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS runs (
   havoc_rank     INTEGER,
   havoc_mutators TEXT,
   duration_minutes REAL,
+  mission_name   TEXT,
   updated_at     TEXT    NOT NULL
 );
 

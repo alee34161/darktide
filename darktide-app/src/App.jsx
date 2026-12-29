@@ -60,6 +60,7 @@ const toRuns = (apiRuns) => apiRuns.map(r => ({
   date: displayDate(r.key),
   outcome: r.outcome,
   duration: typeof r.duration_minutes === "number" ? r.duration_minutes : null,
+  missionName: r.mission_name || "N/A",
   havoc: r.havoc,
   players: Object.fromEntries(r.players.map(p => [p.player, { loadout: p.loadout, stats: p.stats }])),
 }));
@@ -329,6 +330,7 @@ function App() {
                 <div className="player-name">{label}</div>
                 <CellRow items={Object.keys(run.players).map(name => ({ label: name }))} useColors={false} />
                 <CellRow useColors={false} items={[
+                  { label: run.missionName, style: { backgroundColor: "#c2ad37" } },
                   { label: displayDuration(run.duration), style: { backgroundColor: "#0ec44b" } },
                   { label: `${run.date}`, style: { backgroundColor: "#2b119e" } }
                 ]} />
@@ -503,6 +505,7 @@ const RunTable = memo(function RunTable({ run, isCollapsed, onToggle }) {
             style={{ minHeight: 36, padding: "0 6px", border: 0, background: "transparent", color: "#4ade80", fontSize: 17, fontWeight: 700, cursor: "pointer" }}>
             {isCollapsed ? "▶" : "▼"} {run.date}
           </button>
+          <span style={{ fontSize: 13, fontWeight: 600, color: "#d8d8d8" }}>{run.missionName}</span>
           <span style={{ fontSize: 13, fontWeight: 600, color: "#d8d8d8", fontVariantNumeric: "tabular-nums" }}>
             {displayDuration(run.duration)}
           </span>

@@ -161,28 +161,31 @@ function parseRun(raw) {
   const havoc = raw.havoc && raw.havoc.rank !== undefined && raw.havoc.rank !== null
     ? { rank: cleanInt(raw.havoc.rank), mutators: (Array.isArray(raw.havoc.mutators) ? raw.havoc.mutators : []).map(cleanText).filter(Boolean) }
     : null;
-  return { run: { key, outcome: cleanText(raw.outcome), duration: cleanDuration(raw.duration_minutes), havoc, players } };
+  return { run: { key, outcome: cleanText(raw.outcome), duration: cleanDuration(raw.duration_minutes), missionName: cleanText(raw.mission_name) || null, havoc, players } };
 }
 
 // Insert or update one run and its players.
 async function saveRun(db, run, now) {
   const saved = await db.prepare(
-    `INSERT INTO runs (run_key, outcome, havoc_rank, havoc_mutators, duration_minutes, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+    `INSERT INTO runs (run_key, outcome, havoc_rank, havoc_mutators, duration_minutes, mission_name, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
      ON CONFLICT(run_key) DO UPDATE SET
        outcome          = COALESCE(excluded.outcome, runs.outcome),
        havoc_rank       = COALESCE(excluded.havoc_rank, runs.havoc_rank),
        havoc_mutators   = COALESCE(excluded.havoc_mutators, runs.havoc_mutators),
        duration_minutes = COALESCE(excluded.duration_minutes, runs.duration_minutes),
+       mission_name     = COALESCE(excluded.mission_name, runs.mission_name),
        updated_at       = excluded.updated_at
      RETURNING id`
   ).bind(
     run.key, run.outcome, run.havoc ? run.havoc.rank : null,
-    run.havoc ? JSON.stringify(run.havoc.mutators) : null, run.duration, now
+    run.havoc ? JSON.stringify(run.havoc.mutators) : null, run.duration, run.missionName, now
   ).first();
 
   const cols = ["run_id", "player", "in_game_name", "is_known", "sort_order", ...LOADOUT_FIELDS, ...STAT_FIELDS];
-  const updates = cols.slice(2).map(c => `${c} = excluded.${c}`).join(", ");
+  // An upload without an in-game name (fix_mutators.py) keeps the stored one.
+  const updates = cols.slice(2).map(c => c === "in_game_name"
+    ? `${c} = COALESCE(excluded.${c}, run_players.${c})` : `${c} = excluded.${c}`).join(", ");
   const sql = `INSERT INTO run_players (${cols.join(", ")}) VALUES (${cols.map((_, i) => `?${i + 1}`).join(", ")})
                ON CONFLICT(run_id, player) DO UPDATE SET ${updates}`;
   const stmts = run.players.map(p => db.prepare(sql).bind(saved.id, ...cols.slice(1).map(c => p[c])));
@@ -192,7 +195,7 @@ async function saveRun(db, run, now) {
 // All runs, newest first, in the shape the webapp renders.
 async function listRuns(db) {
   const { results } = await db.prepare(
-    `SELECT r.run_key, r.outcome, r.havoc_rank, r.havoc_mutators, r.duration_minutes, p.*
+    `SELECT r.run_key, r.outcome, r.havoc_rank, r.havoc_mutators, r.duration_minutes, r.mission_name, p.*
      FROM runs r JOIN run_players p ON p.run_id = r.id
      ORDER BY r.run_key DESC, p.sort_order ASC, p.player ASC`
   ).all();
@@ -206,6 +209,7 @@ async function listRuns(db) {
         key: row.run_key,
         outcome: row.outcome,
         duration_minutes: row.duration_minutes ?? null,
+        mission_name: row.mission_name ?? null,
         havoc: row.havoc_rank === null ? null
           : { rank: row.havoc_rank, mutators: row.havoc_mutators ? JSON.parse(row.havoc_mutators) : [] },
         players: [],

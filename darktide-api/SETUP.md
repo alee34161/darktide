@@ -22,6 +22,8 @@ Then:
 - **Old data:** `python migrate_from_sheets.py --dry-run`, then `python migrate_from_sheets.py`.
 - **Existing database (made before mission duration was added):** run `npm run db:migrate`
   once, before `npm run deploy`. Not needed on a database created with the current `schema.sql`.
+- **Existing database (made before mission names were added):** run `npm run db:migrate:mission`
+  once, before `npm run deploy`. Not needed on a database created with the current `schema.sql`.
 
 Local testing: `npm run db:init:local`, put `UPLOAD_TOKEN="any-test-value"` in
 `.dev.vars` (git-ignored), then `npm run dev`.

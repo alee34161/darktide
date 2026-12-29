@@ -8,7 +8,9 @@
     "db:init": "wrangler d1 execute darktide-stats --remote --file=schema.sql",
     "db:init:local": "wrangler d1 execute darktide-stats --local --file=schema.sql",
     "db:migrate": "wrangler d1 execute darktide-stats --remote --file=migrations/001_duration.sql",
-    "db:migrate:local": "wrangler d1 execute darktide-stats --local --file=migrations/001_duration.sql"
+    "db:migrate:local": "wrangler d1 execute darktide-stats --local --file=migrations/001_duration.sql",
+    "db:migrate:mission": "wrangler d1 execute darktide-stats --remote --file=migrations/002_mission_name.sql",
+    "db:migrate:mission:local": "wrangler d1 execute darktide-stats --local --file=migrations/002_mission_name.sql"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
